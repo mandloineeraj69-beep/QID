@@ -1,6 +1,160 @@
-body{
-  padding: 25px;
-}
-.title {
-	color: #5C6AC4;
-}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Bliss • Question ID Builder & Embed</title>
+  <style>
+    :root{--bg:#0b1020;--card:#101935;--text:#e6ecff;--muted:#9aa4bf;--accent:#6aa7ff;--border:#1c2447}
+    *{box-sizing:border-box} body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Arial,sans-serif;background:#0b1020;color:var(--text)}
+    .container{max-width:1000px;margin:auto;padding:24px}
+    .card{background:linear-gradient(180deg,rgba(255,255,255,.04),rgba(255,255,255,.02));border:1px solid var(--border);border-radius:16px;padding:18px}
+    h1{margin:0 0 8px} .muted{color:var(--muted)} label{font-size:14px;color:var(--muted)}
+    input,textarea,select{width:100%;background:#0f1730;color:var(--text);border:1px solid var(--border);padding:10px 12px;border-radius:12px}
+    textarea{min-height:100px;}
+    .row{display:flex;gap:16px;flex-wrap:wrap} .col{flex:1;min-width:240px}
+    .btn{border:1px solid var(--border);background:#0f1730;color:var(--text);padding:10px 14px;border-radius:12px;cursor:pointer;font-weight:600}
+    .btn.primary{background:linear-gradient(135deg,var(--accent),#3b82f6);color:#061023;border:0}
+    code,kbd,pre{font-family:ui-monospace,Menlo,Consolas,monospace}
+    pre{background:#0b1229;border:1px solid var(--border);border-radius:12px;padding:12px;overflow:auto}
+    .pill{display:inline-block;font-size:12px;color:var(--muted);border:1px dashed var(--border);padding:4px 8px;border-radius:999px}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+        <div>
+          <h1>Bliss – Question ID Builder</h1>
+          <div class="muted">Create portable Question IDs (QIDs) you can paste into any site to render a quiz widget. No backend required.</div>
+        </div>
+        <a class="pill" href="#how">How it works ↓</a>
+      </div>
+    </div>
+
+    <div style="height:12px"></div>
+
+    <div class="card">
+      <h2 style="margin:0 0 8px">1) Compose Question</h2>
+      <div class="row">
+        <div class="col">
+          <label>Category</label>
+          <input id="cat" placeholder="e.g., Polity / Maths / GK" />
+        </div>
+        <div class="col">
+          <label>Correct option (A=0, B=1, C=2, D=3)</label>
+          <select id="ans">
+            <option value="0">A</option>
+            <option value="1">B</option>
+            <option value="2">C</option>
+            <option value="3">D</option>
+          </select>
+        </div>
+      </div>
+      <div style="height:8px"></div>
+      <label>Question text</label>
+      <textarea id="q" placeholder="Type your question here..."></textarea>
+      <div class="row" style="margin-top:8px">
+        <div class="col"><label>Option A</label><input id="o0" /></div>
+        <div class="col"><label>Option B</label><input id="o1" /></div>
+        <div class="col"><label>Option C</label><input id="o2" /></div>
+        <div class="col"><label>Option D</label><input id="o3" /></div>
+      </div>
+      <div style="height:12px"></div>
+      <div class="row" style="align-items:center">
+        <button class="btn primary" id="gen">Generate QID</button>
+        <div class="muted">Tip: QIDs are URL‑safe. You can store/share them anywhere.</div>
+      </div>
+    </div>
+
+    <div style="height:12px"></div>
+
+    <div class="card">
+      <h2 style="margin:0 0 8px">2) Copy & Use</h2>
+      <label>Question ID (QID)</label>
+      <div class="row">
+        <div class="col"><input id="qid" readonly></div>
+        <div><button class="btn" id="copyQid">Copy QID</button></div>
+      </div>
+      <div style="height:12px"></div>
+      <label>Embed this widget on any website</label>
+      <pre id="embedCode" tabindex="0"></pre>
+      <div class="row">
+        <button class="btn" id="copyEmbed">Copy Embed Code</button>
+        <button class="btn" id="preview">Live Preview</button>
+      </div>
+      <div id="previewHost" style="margin-top:12px"></div>
+    </div>
+
+    <div style="height:12px"></div>
+
+    <div id="how" class="card">
+      <h2 style="margin:0 0 8px">How it works</h2>
+      <ol class="muted">
+        <li>We pack your question JSON → URL‑safe Base64 and prefix a checksum. Example format: <code>Q1-<em>checksum</em>-<em>payload</em></code>.</li>
+        <li>The embed script decodes & verifies the QID, then renders a small MCQ widget in‑place. No network calls.</li>
+        <li>You can paste the same QID into the Bliss quiz site later to import questions in bulk (optional extension).</li>
+      </ol>
+    </div>
+  </div>
+ <!-- Language switch -->
+  <div class="lang-switch">
+    <label for="lang">Choose Language: </label>
+    <select id="lang" onchange="changeLanguage()">
+      <option value="en">English</option>
+      <option value="hi">हिन्दी</option>
+    </select>
+  </div>
+
+  <div class="quiz-container">
+    <div id="quiz"></div>
+    <div class="result" id="result"></div>
+  </div>
+
+  <script>
+    // ---- Tiny codec: JSON <-> QID -------------------------------------------
+    function b64uEncode(str){return btoa(unescape(encodeURIComponent(str))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
+    function b64uDecode(str){str=str.replace(/-/g,'+').replace(/_/g,'/');const pad=str.length%4? 4-(str.length%4):0;return decodeURIComponent(escape(atob(str+"=".repeat(pad))));}
+    function checksum(s){let h=2166136261>>>0;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0).toString(36);} // FNV-1a base36
+    function toQID(obj){const json=JSON.stringify(obj);const cs=checksum(json);return `Q1-${cs}-${b64uEncode(json)}`;}
+    function fromQID(qid){const m=qid.match(/^Q1-([0-9a-z]+)-([A-Za-z0-9_-]+)$/i);if(!m)throw new Error('Bad QID format');const json=b64uDecode(m[2]);if(checksum(json)!==m[1])throw new Error('Checksum mismatch');return JSON.parse(json);}    
+
+    // ---- Builder logic -------------------------------------------------------
+    const $=s=>document.querySelector(s);
+    function gen(){
+      const data={
+        v:1,
+        cat: $('#cat').value.trim()||'General',
+        q: $('#q').value.trim(),
+        options: [0,1,2,3].map(i=>$('#o'+i).value.trim()),
+        answer: parseInt($('#ans').value,10)
+      };
+      if(!data.q||data.options.some(x=>!x)) { alert('Please fill question and all four options.'); return; }
+      const qid=toQID(data);
+      $('#qid').value=qid;
+      const embed = getEmbedSnippet(qid);
+      $('#embedCode').textContent=embed;
+    }
+
+    function getEmbedSnippet(qid){
+      return `<!-- Bliss MCQ Widget -->\n<div id="bliss-quiz"></div>\n<script>(function(){\n  function b64d(s){s=s.replace(/-/g,'+').replace(/_/g,'/');var p=s.length%4?4-(s.length%4):0;return decodeURIComponent(escape(atob(s+"=".repeat(p))))}\n  function sum(t){var h=2166136261>>>0;for(var i=0;i<t.length;i++){h^=t.charCodeAt(i);h=Math.imul(h,16777619)}return (h>>>0).toString(36)}\n  var m='${qid}'.match(/^Q1-([0-9a-z]+)-([A-Za-z0-9_-]+)$/i); if(!m){throw new Error('Bad QID')};\n  var json=b64d(m[2]); if(sum(json)!==m[1]){throw new Error('QID checksum failed')};\n  var data=JSON.parse(json);\n  var host=document.getElementById('bliss-quiz'); if(!host){host=document.body;}\n  host.innerHTML='';\n  var wrap=document.createElement('div'); wrap.style.cssText='max-width:640px;margin:12px 0;padding:16px;border:1px solid #1c2447;border-radius:12px;background:#0f1730;color:#e6ecff;font-family:Inter,system-ui,Segoe UI,Roboto';\n  var h=document.createElement('div'); h.style.fontWeight='700'; h.style.marginBottom='8px'; h.textContent=(data.cat?('['+data.cat+'] '):'')+data.q; wrap.appendChild(h);\n  var opts=document.createElement('div'); opts.style.display='grid'; opts.style.gap='8px'; wrap.appendChild(opts);\n  function finish(ok,btn){Array.from(opts.querySelectorAll('button')).forEach(b=>b.disabled=true); btn.textContent += ok?' ✓':' ✗';}\n  data.options.forEach(function(opt,i){ var b=document.createElement('button'); b.type='button'; b.style.cssText='text-align:left;padding:10px 12px;border-radius:10px;border:1px solid #1c2447;background:#101935;color:#e6ecff;cursor:pointer'; b.innerHTML=String.fromCharCode(65+i)+'. '+opt; b.onclick=function(){finish(i===data.answer,b)}; opts.appendChild(b); });\n  var foot=document.createElement('div'); foot.style.cssText='margin-top:10px;font-size:12px;color:#9aa4bf'; foot.textContent='Powered by Bliss'; wrap.appendChild(foot);\n  host.appendChild(wrap);\n})();<\/script>`}
+
+    $('#gen').addEventListener('click', gen);
+    $('#copyQid').addEventListener('click',()=>{navigator.clipboard.writeText($('#qid').value)});
+    $('#copyEmbed').addEventListener('click',()=>{navigator.clipboard.writeText($('#embedCode').textContent)});
+    $('#preview').addEventListener('click',()=>{
+      const host=$('#previewHost'); host.innerHTML='';
+      try{
+        const qid=$('#qid').value.trim(); if(!qid){alert('Generate a QID first'); return;}
+        const data=fromQID(qid);
+        // simple in-page renderer (same look as embed)
+        const div=document.createElement('div');
+        div.innerHTML=getEmbedSnippet(qid);
+        host.appendChild(div);
+        // execute script inside
+        const sc=div.querySelector('script'); const run=document.createElement('script'); run.textContent=sc.textContent; document.body.appendChild(run); run.remove();
+      }catch(e){ alert('Preview failed: '+e.message); }
+    });
+  </script>
+</body>
+</html>
